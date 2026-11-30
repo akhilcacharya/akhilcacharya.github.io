@@ -93,11 +93,11 @@
     }
 
     .links a {
-      color: #8f8f8f;
-      text-shadow: 0 0 6px #0a0a0a, 0 0 14px #0a0a0a; /* stays readable over the protein */
+      color: #c4c4c4;
+      text-shadow: 0 0 4px #0a0a0a, 0 0 10px #0a0a0a, 0 0 18px #0a0a0a; /* stays readable over the protein */
       text-decoration: none;
       font-family: 'Space Mono', monospace;
-      font-size: 0.8rem;
+      font-size: clamp(0.9rem, 1.15vw, 1.05rem);
       letter-spacing: 0.06em;
       text-transform: lowercase;
       transition: color 0.3s ease, text-shadow 0.3s ease;
@@ -115,7 +115,7 @@
       width: 3px;
       height: 3px;
       border-radius: 50%;
-      background: #333;
+      background: #666;
       align-self: center;
     }
 

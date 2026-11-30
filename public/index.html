@@ -27,6 +27,10 @@
       color: #e8e8e8;
       overflow: hidden;
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+      touch-action: manipulation; /* quick taps reshape instead of zooming */
+      -webkit-tap-highlight-color: transparent;
+      -webkit-user-select: none;
+      user-select: none;
     }
 
     canvas#bg {
@@ -103,6 +107,32 @@
       align-self: center;
     }
 
+    .hint {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: max(1.75rem, env(safe-area-inset-bottom));
+      z-index: 1;
+      text-align: center;
+      font-family: 'Space Mono', monospace;
+      font-size: 0.7rem;
+      letter-spacing: 0.08em;
+      color: #3d3d3d;
+      pointer-events: none;
+      opacity: 0;
+      animation: fadeIn 1.2s ease 2.5s forwards;
+      transition: opacity 0.6s ease;
+    }
+
+    .hint.used {
+      animation: none;
+      opacity: 0;
+    }
+
+    @keyframes fadeIn {
+      to { opacity: 1; }
+    }
+
     @keyframes fadeUp {
       to {
         opacity: 1;
@@ -125,6 +155,7 @@
       </div>
     </div>
   </div>
+  <p class="hint" id="hint">click to reshape</p>
 
   <script type="importmap">
   {
@@ -150,8 +181,21 @@
     const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 1, 2000);
     camera.position.set(0, 0, 500);
 
-    // --- Wireframe torus knot (lower detail on mobile) ---
-    const torusGeo = new THREE.TorusKnotGeometry(120, 36, isMobile ? 100 : 200, isMobile ? 16 : 32, 2, 3);
+    // --- The main wireframe shape (lower detail on mobile). Each tap swaps in the next one. ---
+    const seg = isMobile ? 100 : 200;
+    const ring = isMobile ? 16 : 32;
+    const shapes = [
+      () => new THREE.TorusKnotGeometry(120, 36, seg, ring, 2, 3),
+      () => new THREE.TorusKnotGeometry(105, 26, seg, ring, 3, 5),
+      () => new THREE.IcosahedronGeometry(165, isMobile ? 3 : 4),
+      () => new THREE.TorusKnotGeometry(115, 30, seg, ring, 2, 5),
+      () => new THREE.TorusGeometry(135, 55, ring, seg / 2),
+      () => new THREE.TorusKnotGeometry(100, 24, seg, ring, 3, 7),
+    ];
+    const made = [];
+    const shapeAt = (i) => (made[i] ??= shapes[i]());
+    let shapeIndex = 0;
+    const torusGeo = shapeAt(0);
     const torusMat = new THREE.MeshBasicMaterial({
       color: 0x6366f1,
       wireframe: true,
@@ -210,19 +254,87 @@
     // --- Mouse / touch tracking ---
     const mouse = { x: 0, y: 0 };
     const target = { x: 0, y: 0 };
-    document.addEventListener('mousemove', (e) => {
+    let pointerAt = -Infinity; // when the mouse or a finger last moved the view
+    document.addEventListener('pointermove', (e) => {
+      if (e.pointerType !== 'mouse') return; // fingers are handled below
       mouse.x = (e.clientX / window.innerWidth - 0.5) * 2;
       mouse.y = (e.clientY / window.innerHeight - 0.5) * 2;
+      pointerAt = performance.now();
     });
     document.addEventListener('touchmove', (e) => {
       const touch = e.touches[0];
       mouse.x = (touch.clientX / window.innerWidth - 0.5) * 2;
       mouse.y = (touch.clientY / window.innerHeight - 0.5) * 2;
+      pointerAt = performance.now();
     }, { passive: true });
     document.addEventListener('touchend', () => {
       mouse.x = 0;
       mouse.y = 0;
+      pointerAt = -Infinity; // hand the view back to the phone's tilt
     }, { passive: true });
+
+    // --- Phone tilt ---
+    const tilt = { x: 0, y: 0, on: false };
+    let rest = null; // how the phone is held; drifts slowly so the view re-centres
+    const clamp = (v) => Math.max(-1, Math.min(1, v));
+    function onTilt(e) {
+      if (e.beta == null || e.gamma == null) return; // computers without a sensor
+      const angle = screen.orientation?.angle ?? window.orientation ?? 0;
+      let x = e.gamma, y = e.beta; // left-right and front-back, in degrees
+      if (angle === 90) { x = e.beta; y = -e.gamma; }
+      else if (angle === 270 || angle === -90) { x = -e.beta; y = e.gamma; }
+      if (!rest) rest = { x, y };
+      rest.x += (x - rest.x) * 0.004;
+      rest.y += (y - rest.y) * 0.004;
+      tilt.x = clamp((x - rest.x) / 25); // 25 degrees of tilt = the full range
+      tilt.y = clamp((y - rest.y) / 25);
+      tilt.on = true;
+    }
+    const Orientation = window.DeviceOrientationEvent;
+    const mustAsk = typeof Orientation?.requestPermission === 'function'; // iPhones and iPads
+    if (Orientation && !mustAsk) window.addEventListener('deviceorientation', onTilt);
+    let asked = false;
+    function askForTilt() {
+      if (!mustAsk || asked) return;
+      asked = true;
+      Orientation.requestPermission()
+        .then((answer) => {
+          if (answer === 'granted') window.addEventListener('deviceorientation', onTilt);
+        })
+        .catch(() => {});
+    }
+
+    // --- Taps: the next shape, new colours, a spin and a pop ---
+    const hint = document.getElementById('hint');
+    if (matchMedia('(pointer: coarse)').matches) hint.textContent = 'tap to reshape · tilt your phone';
+    let hueShift = 0;
+    let hueGoal = 0;
+    let spin = 0;
+    let spinSpeed = 0;
+    let popAt = -Infinity; // seconds
+
+    function reshape() {
+      shapeIndex = (shapeIndex + 1) % shapes.length;
+      torus.geometry = shapeAt(shapeIndex);
+      hueGoal += 0.618034; // the golden ratio keeps each new colour far from the last
+      spinSpeed = 0.12;
+      popAt = performance.now() / 1000;
+      hint.classList.add('used');
+    }
+
+    let press = null;
+    document.addEventListener('pointerdown', (e) => {
+      press = { x: e.clientX, y: e.clientY, at: performance.now() };
+    });
+    document.addEventListener('pointerup', (e) => {
+      const p = press;
+      press = null;
+      if (!p || e.target.closest('a')) return; // links keep working as links
+      askForTilt(); // iOS only shows its motion prompt in answer to a tap
+      const moved = Math.hypot(e.clientX - p.x, e.clientY - p.y);
+      const held = performance.now() - p.at;
+      if (moved < 12 && held < 500) reshape(); // drags and long presses aren't taps
+    });
 
     // --- Resize ---
     function onResize() {
@@ -252,6 +364,13 @@
 
     const colorTemp = new THREE.Color();
 
+    // 0 → 1 with a bounce past 1 that settles, like a spring.
+    function springOut(x) {
+      if (x <= 0) return 0;
+      if (x >= 1) return 1;
+      return Math.pow(2, -10 * x) * Math.sin((x * 10 - 0.75) * (2 * Math.PI / 3)) + 1;
+    }
+
     // --- Animate ---
     function animate(time) {
       requestAnimationFrame(animate);
@@ -260,20 +379,34 @@
       // Slow color cycling — full loop every ~80 seconds
       const colorT = t * 0.05;
 
-      colorTemp.setHSL(lerpHue(torusHues, colorT), 0.6, 0.55);
+      // A tap moves every colour round the colour wheel; glide to it.
+      hueShift += (hueGoal - hueShift) * 0.05;
+      const shifted = (h) => (h + hueShift) % 1;
+
+      colorTemp.setHSL(shifted(lerpHue(torusHues, colorT)), 0.6, 0.55);
       torusMat.color.copy(colorTemp);
 
-      colorTemp.setHSL(lerpHue(particleHues, colorT * 0.7), 0.5, 0.7);
+      colorTemp.setHSL(shifted(lerpHue(particleHues, colorT * 0.7)), 0.5, 0.7);
       particleMat.color.copy(colorTemp);
 
-      colorTemp.setHSL(lerpHue(icoHues, colorT * 0.9), 0.5, 0.6);
+      colorTemp.setHSL(shifted(lerpHue(icoHues, colorT * 0.9)), 0.5, 0.6);
       icoMat.color.copy(colorTemp);
 
-      target.x += (mouse.x - target.x) * 0.02;
-      target.y += (mouse.y - target.y) * 0.02;
+      // Follow the mouse or finger while it moves; otherwise the phone's tilt.
+      const input = tilt.on && time - pointerAt > 1500 ? tilt : mouse;
+      target.x += (input.x - target.x) * 0.02;
+      target.y += (input.y - target.y) * 0.02;
+
+      // After a tap: a spin that slows down, and a springy grow back to full size.
+      spin += spinSpeed;
+      spinSpeed *= 0.94;
+      const since = t - popAt;
+      torus.scale.setScalar(0.55 + 0.45 * springOut(Math.min(since / 0.9, 1)));
+      const wave = Math.min(since / 1.2, 1);
+      particles.scale.setScalar(1 + 0.1 * Math.sin(Math.PI * wave) * (1 - wave));
 
       torus.rotation.x = t * 0.08 + target.y * 0.3;
-      torus.rotation.y = t * 0.12 + target.x * 0.3;
+      torus.rotation.y = t * 0.12 + spin + target.x * 0.3;
 
       particles.rotation.y = t * 0.015;
       particles.rotation.x = t * 0.008;

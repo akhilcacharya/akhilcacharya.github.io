@@ -3,17 +3,43 @@ import type { Post } from "./posts";
 import { site } from "./site";
 
 const FONTS =
-  "https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Inter:wght@400;600&display=swap";
+  "https://fonts.googleapis.com/css2" +
+  "?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400" +
+  "&family=Space+Mono:wght@400;700" +
+  "&family=Inter:wght@400;500;600" +
+  "&display=swap";
 
-function Page(props: { title: string; description?: string; path: string; children: ReactNode }) {
+type PageProps = {
+  title: string;
+  description?: string;
+  path: string;
+  image?: string;
+  article?: boolean;
+  children: ReactNode;
+};
+
+function Page({ title, description, path, image, article, children }: PageProps) {
+  const url = site.url + path;
+  const imageUrl = image?.startsWith("/") ? site.url + image : image;
   return (
     <html lang="en">
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>{props.title}</title>
-        {props.description && <meta name="description" content={props.description} />}
-        <link rel="canonical" href={site.url + props.path} />
+        <meta name="theme-color" content="#0a0a0a" />
+        <title>{`${title} · ${site.name}`}</title>
+        {description && <meta name="description" content={description} />}
+        <link rel="canonical" href={url} />
+
+        {/* How the link looks when shared */}
+        <meta property="og:site_name" content={site.name} />
+        <meta property="og:type" content={article ? "article" : "website"} />
+        <meta property="og:title" content={title} />
+        <meta property="og:url" content={url} />
+        {description && <meta property="og:description" content={description} />}
+        {imageUrl && <meta property="og:image" content={imageUrl} />}
+        <meta name="twitter:card" content={imageUrl ? "summary_large_image" : "summary"} />
+
         <link rel="alternate" type="application/rss+xml" title={`${site.name}'s blog`} href="/blog/feed.xml" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
@@ -23,66 +49,155 @@ function Page(props: { title: string; description?: string; path: string; childr
       <body>
         <div className="wrap">
           <header className="top">
-            <a href="/">{site.name}</a>
+            <a href="/" className="name">
+              {site.name}
+            </a>
             <nav>
               <a href="/blog/">blog</a>
               <a href="/blog/feed.xml">rss</a>
             </nav>
           </header>
-          <main>{props.children}</main>
+          <main>{children}</main>
+          <footer className="bottom">
+            <span>{site.name}</span>
+            <nav>
+              {site.links.map(([label, href]) => (
+                <a key={label} href={href} rel="noopener">
+                  {label}
+                </a>
+              ))}
+            </nav>
+          </footer>
         </div>
       </body>
     </html>
   );
 }
 
-function PostDate({ date }: { date: string }) {
-  const nice = new Date(date + "T00:00:00Z").toLocaleDateString("en-US", {
+function longDate(date: string) {
+  return new Date(date + "T00:00:00Z").toLocaleDateString("en-US", {
     year: "numeric",
     month: "short",
     day: "numeric",
     timeZone: "UTC",
   });
-  return <time dateTime={date}>{nice}</time>;
 }
 
-export function BlogIndex({ posts }: { posts: Post[] }) {
+function shortDate(date: string) {
+  return new Date(date + "T00:00:00Z").toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+function Meta({ post }: { post: Post }) {
   return (
-    <Page title={`Blog · ${site.name}`} description={`Writing by ${site.name}.`} path="/blog/">
+    <>
+      <time dateTime={post.date}>{longDate(post.date)}</time>
+      <span className="sep">·</span>
+      <span>{post.minutes} min read</span>
+      {post.draft && <span className="draft">draft</span>}
+    </>
+  );
+}
+
+const href = (post: Post) => `/blog/${post.slug}/`;
+
+export function BlogIndex({ posts }: { posts: Post[] }) {
+  const [latest, ...rest] = posts;
+
+  const years = new Map<string, Post[]>();
+  for (const post of rest) {
+    const year = post.date.slice(0, 4);
+    years.set(year, [...(years.get(year) ?? []), post]);
+  }
+
+  return (
+    <Page title="Blog" description={`Writing by ${site.name}.`} path="/blog/">
       <h1 className="page-title">Blog</h1>
-      {posts.length === 0 && <p className="muted">Nothing here yet.</p>}
-      <ul className="post-list">
-        {posts.map((post) => (
-          <li key={post.slug}>
-            <PostDate date={post.date} />
-            <div>
-              <a href={`/blog/${post.slug}/`}>
-                {post.title}
-                {post.draft && <span className="draft">draft</span>}
-              </a>
-              {post.summary && <p>{post.summary}</p>}
-            </div>
-          </li>
-        ))}
-      </ul>
+
+      {!latest && <p className="empty">Nothing here yet.</p>}
+
+      {latest && (
+        <a className="featured" href={href(latest)}>
+          {latest.image && <img src={latest.image} alt={latest.imageAlt ?? ""} />}
+          <div className="featured-text">
+            <p className="meta">
+              <span className="latest">Latest</span>
+              <Meta post={latest} />
+            </p>
+            <h2>{latest.title}</h2>
+            {latest.summary && <p className="summary">{latest.summary}</p>}
+          </div>
+        </a>
+      )}
+
+      {[...years].map(([year, list]) => (
+        <section className="year" key={year}>
+          <h2>{year}</h2>
+          <ul>
+            {list.map((post) => (
+              <li key={post.slug}>
+                <a href={href(post)}>
+                  <span className="title">
+                    {post.title}
+                    {post.draft && <span className="draft">draft</span>}
+                  </span>
+                  <time dateTime={post.date}>{shortDate(post.date)}</time>
+                  {post.summary && <span className="summary">{post.summary}</span>}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
     </Page>
   );
 }
 
-export function PostPage({ post }: { post: Post }) {
+type PostPageProps = { post: Post; newer?: Post; older?: Post };
+
+export function PostPage({ post, newer, older }: PostPageProps) {
   return (
-    <Page title={`${post.title} · ${site.name}`} description={post.summary} path={`/blog/${post.slug}/`}>
+    <Page title={post.title} description={post.summary} path={href(post)} image={post.image} article>
       <article>
         <header className="post-head">
+          <p className="meta">
+            <Meta post={post} />
+          </p>
           <h1>{post.title}</h1>
-          <PostDate date={post.date} />
-          {post.draft && <span className="draft">draft</span>}
+          {post.summary && <p className="dek">{post.summary}</p>}
         </header>
+        {post.image && (
+          <figure className="cover">
+            <img src={post.image} alt={post.imageAlt ?? ""} />
+          </figure>
+        )}
         <div className="post-body" dangerouslySetInnerHTML={{ __html: post.html }} />
       </article>
-      <footer className="post-foot">
-        <a href="/blog/">← all posts</a>
-      </footer>
+
+      <nav className="post-nav" aria-label="More posts">
+        {older ? (
+          <a href={href(older)} rel="prev">
+            <span className="label">← Older</span>
+            <span className="title">{older.title}</span>
+          </a>
+        ) : (
+          <span />
+        )}
+        {newer ? (
+          <a href={href(newer)} rel="next" className="next">
+            <span className="label">Newer →</span>
+            <span className="title">{newer.title}</span>
+          </a>
+        ) : (
+          <a href="/blog/" className="next">
+            <span className="label">Blog →</span>
+            <span className="title">All posts</span>
+          </a>
+        )}
+      </nav>
     </Page>
   );
 }

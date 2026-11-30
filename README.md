@@ -11,7 +11,9 @@ Add `posts/my-post.md`. The file name becomes the URL: `/blog/my-post/`.
 ---
 title: My post
 date: 2026-11-30
-summary: One line shown under the title on the blog page. Optional.
+summary: One line shown under the title. Optional.
+image: /img/my-post.jpg # optional cover image, kept in public/img/
+imageAlt: What the cover image shows
 draft: true # optional; drafts show in the preview but never go live
 ---
 

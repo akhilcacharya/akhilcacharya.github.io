@@ -7,7 +7,10 @@ export type Post = {
   title: string;
   date: string; // YYYY-MM-DD
   summary?: string;
+  image?: string; // cover image, e.g. /img/cover.jpg
+  imageAlt?: string;
   draft: boolean;
+  minutes: number; // reading time
   html: string;
 };
 
@@ -29,7 +32,7 @@ async function loadPost(path: string): Promise<Post> {
   if (!header) throw new Error(`${path}: must start with a --- header block`);
 
   const meta = (Bun.YAML.parse(header[1] ?? "") ?? {}) as Record<string, unknown>;
-  const { title, date, summary, draft } = meta;
+  const { title, date, summary, image, imageAlt, draft } = meta;
   if (typeof title !== "string" || !title) throw new Error(`${path}: needs a title`);
   if (typeof date !== "string" || !DATE.test(date)) {
     throw new Error(`${path}: date must look like 2026-11-30`);
@@ -42,10 +45,24 @@ async function loadPost(path: string): Promise<Post> {
     slug: basename(path, ".md"),
     title,
     date,
-    summary: typeof summary === "string" ? summary : undefined,
+    summary: str(summary),
+    image: str(image),
+    imageAlt: str(imageAlt),
     draft: draft === true,
+    minutes: readingMinutes(html),
     html: await colorCode(html),
   };
+}
+
+const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
+
+// About 230 words a minute, not counting code and tables, which people skim.
+function readingMinutes(html: string): number {
+  const prose = html
+    .replace(/<(pre|table)[\s\S]*?<\/\1>/g, " ")
+    .replace(/<[^>]+>/g, " ");
+  const words = prose.split(/\s+/).filter(Boolean).length;
+  return Math.max(1, Math.round(words / 230));
 }
 
 // Bun's Markdown output marks fenced code as <pre><code class="language-x">.

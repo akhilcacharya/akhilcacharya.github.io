@@ -18,6 +18,7 @@ const out = join(root, "dist");
 const drafts = process.argv.includes("--drafts");
 
 const posts = await loadPosts(join(root, "posts"), { drafts });
+await checkImages(posts);
 
 await rm(out, { recursive: true, force: true });
 await cp(join(root, "public"), out, { recursive: true });
@@ -28,22 +29,42 @@ await Promise.all([
   Bun.write(join(out, "blog/index.html"), html(<BlogIndex posts={posts} />)),
   Bun.write(join(out, "blog/blog.css"), Bun.file(join(import.meta.dir, "blog.css"))),
   Bun.write(join(out, "blog/feed.xml"), rss(posts.filter((p) => !p.draft))),
-  ...posts.map((post) =>
-    Bun.write(join(out, "blog", post.slug, "index.html"), html(<PostPage post={post} />)),
+  // Posts are newest first, so the one before is newer and the one after is older.
+  ...posts.map((post, i) =>
+    Bun.write(
+      join(out, "blog", post.slug, "index.html"),
+      html(<PostPage post={post} newer={posts[i - 1]} older={posts[i + 1]} />),
+    ),
   ),
 ]);
 
 console.log(`Built ${posts.length} post${posts.length === 1 ? "" : "s"} into dist/`);
 
+// Catch a mistyped image path now rather than as a broken image on the live site.
+async function checkImages(posts: Post[]) {
+  const missing: string[] = [];
+  for (const post of posts) {
+    const srcs = [...post.html.matchAll(/<img[^>]+src="(\/[^"/][^"]*)"/g)].map((m) => m[1]!);
+    if (post.image?.startsWith("/")) srcs.push(post.image);
+    for (const src of srcs) {
+      if (!(await Bun.file(join(root, "public", decodeURI(src))).exists())) {
+        missing.push(`posts/${post.slug}.md: ${src} is not in public/`);
+      }
+    }
+  }
+  if (missing.length) throw new Error("Missing images:\n  " + missing.join("\n  "));
+}
+
 function rss(posts: Post[]): string {
   const items = posts.map((p) => {
     const url = `${site.url}/blog/${p.slug}/`;
+    const cover = p.image ? `<img src="${p.image}" alt="${xml(p.imageAlt ?? "")}" />` : "";
     return `    <item>
       <title>${xml(p.title)}</title>
       <link>${url}</link>
       <guid isPermaLink="true">${url}</guid>
       <pubDate>${new Date(p.date + "T00:00:00Z").toUTCString()}</pubDate>
-      <description>${xml(absoluteLinks(p.html))}</description>
+      <description>${xml(absoluteLinks(cover + p.html))}</description>
     </item>`;
   });
   return `<?xml version="1.0" encoding="UTF-8"?>

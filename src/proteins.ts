@@ -7,17 +7,15 @@
 //   ss   H = coiled helix, E = pleated sheet, C = loop: how that stretch is folded
 //   b    how much it wobbled in the experiment, 0 (still) to 1 (floppy), from B-factors
 //   ca   where its backbone sits, centred on the protein and scaled to a radius of about 1
-// and, for proteins caught holding DNA, the DNA's two backbones and its base-pair rungs.
 
 import { join } from "node:path";
 
-type Entry = { id: string; chain: string; dna?: [string, string]; name: string; about: string; wiki: string };
+type Entry = { id: string; chain: string; name: string; about: string; wiki: string };
 
 const ENTRIES: Entry[] = [
   {
     id: "2A07",
     chain: "J",
-    dna: ["A", "B"],
     name: "FOXP2",
     wiki: "https://en.wikipedia.org/wiki/FOXP2",
     about: "A gene switch. It grips DNA to control genes that help build the brain's speech circuits.",
@@ -70,8 +68,6 @@ async function build(entry: Entry) {
 
   // Backbone (alpha carbon) of each amino acid in the chosen chain, first model only.
   const residues: { key: string; num: number; aa: string; at: Vec; b: number }[] = [];
-  const dnaP: Record<string, Vec[]> = {};
-  const dnaC1: Record<string, Vec[]> = {};
   for (const line of lines) {
     if (line.startsWith("ENDMDL")) break;
     if (!line.startsWith("ATOM") && !line.startsWith("HETATM")) continue;
@@ -85,10 +81,6 @@ async function build(entry: Entry) {
       const key = col(line, 23, 27);
       if (residues.at(-1)?.key === key) continue;
       residues.push({ key, num: +col(line, 23, 26), aa, at: xyz(line), b: +col(line, 61, 66) });
-    }
-    if (entry.dna?.includes(chain)) {
-      if (atom === "P") (dnaP[chain] ??= []).push(xyz(line));
-      if (atom === "C1'") (dnaC1[chain] ??= []).push(xyz(line));
     }
   }
 
@@ -105,16 +97,14 @@ async function build(entry: Entry) {
     if (line.startsWith("SHEET ")) mark(line[21]!, +col(line, 23, 26), +col(line, 34, 37), "E");
   }
 
-  // Centre on the protein, turn it so its long axis (the DNA's, if it holds DNA) points
-  // up the screen, and scale it to a radius of about 1. The page spins it around that
-  // axis, so a long shape always shows its length. DNA keeps the same scale, so it can
-  // run past the protein, as a real strand would.
+  // Centre on the protein, turn it so its long axis points up the screen, and scale it
+  // to a radius of about 1. The page spins it around that axis, so a long shape always
+  // shows its length.
   const n = residues.length;
   const centre = mean(residues.map((r) => r.at));
   const dist = residues.map((r) => Math.hypot(...r.at.map((v, c) => v - centre[c]!)));
   const scale = 1 / Math.max(...dist);
-  const long = entry.dna ? [...dnaP[entry.dna[0]]!, ...dnaP[entry.dna[1]]!] : residues.map((r) => r.at);
-  const turn = turnTo(longAxis(long), [0, 1, 0]);
+  const turn = turnTo(longAxis(residues.map((r) => r.at)), [0, 1, 0]);
   const place = (v: Vec) => turn(v.map((x, c) => x - centre[c]!) as Vec).map((x) => +(x * scale).toFixed(3));
 
   // Wobble as a rank from 0 to 1, so one wild value can't flatten the rest. Some old
@@ -125,31 +115,9 @@ async function build(entry: Entry) {
     sameB ? (ss[i] === "C" ? 0.7 : 0.2) : +(sortedB.indexOf(r.b) / (n - 1)).toFixed(2),
   );
 
-  let dna: { strands: number[][]; rungs: number[] } | undefined;
-  if (entry.dna) {
-    const [a, b] = entry.dna;
-    const strands = [dnaP[a]!, dnaP[b]!].map((ps) => ps.flatMap(place));
-    // Base pairs: the strands run in opposite directions, so base i on one pairs with
-    // base (shift - i) on the other. Paired bases' sugar carbons (C1') sit about 10.5 Å
-    // apart; pick the shift that lines up the most such pairs.
-    const one = dnaC1[a]!;
-    const two = dnaC1[b]!;
-    const paired = (i: number, j: number) =>
-      j >= 0 && j < two.length && Math.abs(Math.hypot(...one[i]!.map((v, c) => v - two[j]![c]!)) - 10.5) < 1;
-    let bestShift = 0;
-    let bestCount = -1;
-    for (let shift = 0; shift < one.length + two.length; shift++) {
-      const count = one.filter((_, i) => paired(i, shift - i)).length;
-      if (count > bestCount) [bestShift, bestCount] = [shift, count];
-    }
-    const rungs = one.flatMap((p, i) => (paired(i, bestShift - i) ? [...place(p), ...place(two[bestShift - i]!)] : []));
-    dna = { strands, rungs };
-  }
-
   console.log(
     `${entry.name.padEnd(26)} ${entry.id}/${entry.chain}  ${n} amino acids,`,
-    `${ss.filter((s) => s === "H").length} in helices, ${ss.filter((s) => s === "E").length} in sheets` +
-      (dna ? `, DNA with ${dna.rungs.length / 6} base pairs` : ""),
+    `${ss.filter((s) => s === "H").length} in helices, ${ss.filter((s) => s === "E").length} in sheets`,
   );
 
   return {
@@ -161,7 +129,6 @@ async function build(entry: Entry) {
     ss: ss.join(""),
     b: flex,
     ca: residues.flatMap((r) => place(r.at)),
-    ...(dna && { dna }),
   };
 }
 

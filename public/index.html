@@ -53,9 +53,20 @@
     }
 
     .container {
+      position: relative;
       text-align: center;
       padding: 2rem;
       pointer-events: auto;
+    }
+
+    /* A soft dark glow behind the name and links, so the protein dims where the words are. */
+    .container::before {
+      content: "";
+      position: absolute;
+      inset: -3rem -4rem;
+      z-index: -1;
+      background: radial-gradient(closest-side, rgb(10 10 10 / 0.82), rgb(10 10 10 / 0.5) 55%, rgb(10 10 10 / 0));
+      pointer-events: none;
     }
 
     h1 {
@@ -68,7 +79,7 @@
       opacity: 0;
       transform: translateY(16px);
       animation: fadeUp 1s cubic-bezier(0.16, 1, 0.3, 1) 0.3s forwards;
-      text-shadow: 0 0 40px rgba(255, 255, 255, 0.08);
+      text-shadow: 0 0 18px rgb(10 10 10 / 0.9), 0 0 40px rgba(255, 255, 255, 0.08);
     }
 
     .links {
@@ -82,7 +93,7 @@
     }
 
     .links a {
-      color: #666;
+      color: #8f8f8f;
       text-shadow: 0 0 6px #0a0a0a, 0 0 14px #0a0a0a; /* stays readable over the protein */
       text-decoration: none;
       font-family: 'Space Mono', monospace;
@@ -120,8 +131,8 @@
       align-items: center;
       gap: 0.6rem;
       padding: 4rem 1rem max(1.5rem, env(safe-area-inset-bottom));
-      /* a soft fade so DNA or a protein passing behind doesn't hide the words */
-      background: linear-gradient(to top, #0a0a0a 45%, rgb(10 10 10 / 0));
+      /* a soft fade so the protein passing behind doesn't hide the words */
+      background: linear-gradient(to top, #0a0a0a 55%, rgb(10 10 10 / 0));
       text-align: center;
       pointer-events: none;
       opacity: 0;
@@ -140,15 +151,15 @@
 
     .caption .name {
       font-family: 'Space Mono', monospace;
-      font-size: 0.72rem;
+      font-size: 0.8rem;
       letter-spacing: 0.08em;
-      color: #8a8a8a;
+      color: #c8c8c8;
     }
 
     .caption .about {
-      font-size: 0.78rem;
-      line-height: 1.5;
-      color: #5c5c5c;
+      font-size: 0.86rem;
+      line-height: 1.55;
+      color: #9a9a9a;
     }
 
     .caption .key {
@@ -157,9 +168,9 @@
       justify-content: center;
       gap: 0.3rem 0.9rem;
       font-family: 'Space Mono', monospace;
-      font-size: 0.62rem;
+      font-size: 0.68rem;
       letter-spacing: 0.05em;
-      color: #4a4a4a;
+      color: #7a7a7a;
     }
 
     .caption .key i {
@@ -177,14 +188,14 @@
       color: inherit;
       text-decoration: none;
       padding: 0.2rem 0.1rem;
-      border-bottom: 1px dotted #3a3a3a;
+      border-bottom: 1px dotted #555;
       transition: color 0.3s ease, border-color 0.3s ease;
     }
 
     .caption a::after {
       content: " ↗";
       font-size: 0.85em;
-      color: #4a4a4a;
+      color: #777;
       transition: color 0.3s ease;
     }
 
@@ -195,16 +206,16 @@
 
     .caption .more {
       font-family: 'Space Mono', monospace;
-      font-size: 0.65rem;
+      font-size: 0.7rem;
       letter-spacing: 0.06em;
-      color: #6a6a6a;
+      color: #9a9a9a;
     }
 
     .caption .hint {
       font-family: 'Space Mono', monospace;
-      font-size: 0.65rem;
+      font-size: 0.68rem;
       letter-spacing: 0.08em;
-      color: #3d3d3d;
+      color: #6a6a6a;
       transition: opacity 0.6s ease;
     }
 
@@ -323,33 +334,6 @@
     molecule.add(tube);
     scene.add(molecule);
 
-    // DNA, for proteins caught holding it: two backbones and the base-pair rungs.
-    const dnaMat = new THREE.MeshBasicMaterial({
-      color: 0xc4b5fd, wireframe: true, transparent: true, opacity: 0,
-      blending: THREE.AdditiveBlending, depthWrite: false,
-    });
-    const rungMat = new THREE.LineBasicMaterial({
-      color: 0xc4b5fd, transparent: true, opacity: 0,
-      blending: THREE.AdditiveBlending, depthWrite: false,
-    });
-    function makeDna(dna) {
-      const group = new THREE.Group();
-      for (const strand of dna.strands) {
-        const points = [];
-        for (let i = 0; i < strand.length; i += 3) {
-          points.push(new THREE.Vector3(strand[i], strand[i + 1], strand[i + 2]));
-        }
-        const path = new THREE.CatmullRomCurve3(points);
-        group.add(new THREE.Mesh(new THREE.TubeGeometry(path, points.length * 6, 0.012, 4, false), dnaMat));
-      }
-      const rungs = new THREE.BufferGeometry();
-      rungs.setAttribute('position', new THREE.Float32BufferAttribute(dna.rungs, 3));
-      group.add(new THREE.LineSegments(rungs, rungMat));
-      group.visible = false;
-      molecule.add(group);
-      return group;
-    }
-
     // Turn one protein's data into K evenly spaced points with a colour, thickness,
     // wobble and fold order each.
     function prepare(p) {
@@ -392,7 +376,7 @@
       const lo = Math.min(...lag);
       const hi = Math.max(...lag);
       for (let k = 0; k < K; k++) lag[k] = hi > lo ? (lag[k] - lo) / (hi - lo) : 0;
-      return { ...p, native, color, thick, flex, lag, dna: p.dna && makeDna(p.dna) };
+      return { ...p, native, color, thick, flex, lag };
     }
 
     // The unfolded chain: a loose string across the screen, gently swaying.
@@ -415,7 +399,6 @@
     const ctrl = new Float32Array(K * 3);
     const shown = new Float32Array(K * 3); // colours on screen, gliding to the next protein's
     const turnBack = new THREE.Quaternion();
-    let dnaShow = 0;
 
     function updateProtein(t) {
       if (phase === 'unfold' && t - phaseAt >= UNFOLD_TIME) {
@@ -448,13 +431,6 @@
         ctrl[o + 2] = s.z * (1 - f) + p.native[o + 2] * f + wobble * Math.sin(t * 1.2 + k * 0.29 + 3.1);
         for (let c = 0; c < 3; c++) shown[o + c] += (p.color[o + c] - shown[o + c]) * 0.08;
       }
-
-      // DNA appears as its protein closes around it, and fades as it lets go.
-      for (const q of proteins) if (q.dna) q.dna.visible = q === p;
-      const dnaGoal = p.dna && phase === 'fold' ? clamp01((since - FOLD_TIME * 0.45) / 1.2) : 0;
-      dnaShow += (dnaGoal - dnaShow) * 0.1;
-      dnaMat.opacity = 0.2 * dnaShow;
-      rungMat.opacity = 0.35 * dnaShow;
 
       drawTube(p, total / K);
     }
@@ -732,7 +708,7 @@
       particles.scale.setScalar(1 + 0.1 * Math.sin(Math.PI * wave) * (1 - wave));
 
       // Turn like a turntable around the long axis, rocking gently, so long shapes
-      // (and FOXP2's DNA) always show their length.
+      // always show their length.
       molecule.rotation.x = Math.sin(t * 0.21) * 0.3 + target.y * 0.45;
       molecule.rotation.y = t * 0.15 + spin + target.x * 0.6;
       molecule.updateMatrixWorld();

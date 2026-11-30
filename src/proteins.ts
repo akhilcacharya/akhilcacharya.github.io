@@ -11,7 +11,7 @@
 
 import { join } from "node:path";
 
-type Entry = { id: string; chain: string; dna?: [string, string]; name: string; about: string };
+type Entry = { id: string; chain: string; dna?: [string, string]; name: string; about: string; wiki: string };
 
 const ENTRIES: Entry[] = [
   {
@@ -19,30 +19,35 @@ const ENTRIES: Entry[] = [
     chain: "J",
     dna: ["A", "B"],
     name: "FOXP2",
+    wiki: "https://en.wikipedia.org/wiki/FOXP2",
     about: "A gene switch. It grips DNA to control genes that help build the brain's speech circuits.",
   },
   {
     id: "1CLL",
     chain: "A",
     name: "Calmodulin",
+    wiki: "https://en.wikipedia.org/wiki/Calmodulin",
     about: "Catches calcium and passes the signal on, in nerve cells and almost every other cell.",
   },
   {
     id: "1EMA",
     chain: "A",
     name: "Green fluorescent protein",
+    wiki: "https://en.wikipedia.org/wiki/Green_fluorescent_protein",
     about: "A barrel of strands with a light inside. It came from a jellyfish and lit up biology.",
   },
   {
     id: "1MBN",
     chain: "A",
     name: "Myoglobin",
+    wiki: "https://en.wikipedia.org/wiki/Myoglobin",
     about: "Holds oxygen in muscle. In 1958 it became the first protein anyone saw in 3D.",
   },
   {
     id: "1UBQ",
     chain: "A",
     name: "Ubiquitin",
+    wiki: "https://en.wikipedia.org/wiki/Ubiquitin",
     about: "A small tag that marks worn-out proteins for recycling.",
   },
 ];
@@ -151,6 +156,7 @@ async function build(entry: Entry) {
     id: entry.id,
     name: entry.name,
     about: entry.about,
+    wiki: entry.wiki,
     seq: residues.map((r) => r.aa).join(""),
     ss: ss.join(""),
     b: flex,

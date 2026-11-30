@@ -172,6 +172,34 @@
       opacity: 0.85;
     }
 
+    .caption a {
+      pointer-events: auto; /* the words can't be clicked, but the links can */
+      color: inherit;
+      text-decoration: none;
+      padding: 0.2rem 0.1rem;
+      border-bottom: 1px dotted #3a3a3a;
+      transition: color 0.3s ease, border-color 0.3s ease;
+    }
+
+    .caption a::after {
+      content: " ↗";
+      font-size: 0.85em;
+      color: #4a4a4a;
+      transition: color 0.3s ease;
+    }
+
+    .caption a:hover { color: #e8e8e8; border-color: #777; }
+    .caption a:hover::after { color: #a5b4fc; }
+
+    .caption .text .name { align-self: center; }
+
+    .caption .more {
+      font-family: 'Space Mono', monospace;
+      font-size: 0.65rem;
+      letter-spacing: 0.06em;
+      color: #6a6a6a;
+    }
+
     .caption .hint {
       font-family: 'Space Mono', monospace;
       font-size: 0.65rem;
@@ -209,13 +237,14 @@
     </div>
   </div>
   <div class="caption" id="caption">
-    <p class="text"><span class="name"></span><span class="about"></span></p>
+    <p class="text"><a class="name" target="_blank" rel="noopener"></a><span class="about"></span></p>
     <p class="key">
       <span><i style="background:#fbbf24"></i>oily</span>
       <span><i style="background:#818cf8"></i>+ charge</span>
       <span><i style="background:#f472b6"></i>− charge</span>
       <span><i style="background:#5eead4"></i>water-loving</span>
     </p>
+    <a class="more" href="https://en.wikipedia.org/wiki/Protein_folding" target="_blank" rel="noopener">how proteins fold</a>
     <p class="hint" id="hint">click for the next protein</p>
   </div>
 
@@ -505,6 +534,7 @@
         proteins = data.proteins.map(prepare);
         shown.set(proteins[0].color);
         captionName.textContent = proteins[0].name;
+        captionName.href = proteins[0].wiki;
         captionAbout.textContent = proteins[0].about;
         phaseAt = performance.now() / 1000 + 0.8; // a beat as a loose string, then fold
         tube.visible = true;
@@ -710,6 +740,7 @@
 
       if (captionNext && time >= captionAt) {
         captionName.textContent = captionNext.name;
+        captionName.href = captionNext.wiki;
         captionAbout.textContent = captionNext.about;
         caption.classList.remove('swap');
         captionNext = null;

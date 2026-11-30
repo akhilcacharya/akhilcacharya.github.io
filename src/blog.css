@@ -204,6 +204,35 @@ a:hover { color: var(--bright); }
   color: var(--muted);
 }
 
+/* The note on posts written in college */
+
+.college-note {
+  margin: 3rem 0 0.5rem;
+  padding: 1.4rem 1.6rem 1.5rem;
+  border: 1px solid rgb(253 230 138 / 0.22);
+  border-left: 3px solid var(--amber);
+  border-radius: 10px;
+  background: rgb(253 230 138 / 0.05);
+}
+.college-note .label {
+  margin: 0 0 0.45rem;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--amber);
+}
+.college-note p:last-child {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 1.25rem;
+  line-height: 1.45;
+  color: var(--bright);
+  text-wrap: pretty;
+}
+.post-head + .college-note { margin: 0 0 2.5rem; }
+.year .college-note { margin: 0 0 2rem; }
+
 /* A single post */
 
 .post-head { margin-bottom: 2.25rem; }

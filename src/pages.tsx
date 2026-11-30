@@ -104,6 +104,22 @@ function Meta({ post }: { post: Post }) {
 
 const href = (post: Post) => `/blog/${post.slug}/`;
 
+const fromCollege = (post: Post) => post.date < site.collegeUntil;
+
+// A clear note on posts written in college, on the blog page and on each such post.
+function CollegeNote({ post }: { post?: Post }) {
+  return (
+    <aside className="college-note">
+      <p className="label">From the archive</p>
+      <p>
+        {post
+          ? `I wrote this in ${post.date.slice(0, 4)}, when I was in college. It's kept as it was written.`
+          : "Everything below is from before 2021, when I was in college. It's kept as it was written."}
+      </p>
+    </aside>
+  );
+}
+
 export function BlogIndex({ posts }: { posts: Post[] }) {
   const [latest, ...rest] = posts;
 
@@ -112,12 +128,16 @@ export function BlogIndex({ posts }: { posts: Post[] }) {
     const year = post.date.slice(0, 4);
     years.set(year, [...(years.get(year) ?? []), post]);
   }
+  // The college note goes just above the first post from college.
+  const firstCollegeYear = [...years].find(([, list]) => list.some(fromCollege))?.[0];
 
   return (
     <Page title="Blog" description={`Writing by ${site.name}.`} path="/blog/">
       <h1 className="page-title">Blog</h1>
 
       {!latest && <p className="empty">Nothing here yet.</p>}
+
+      {latest && fromCollege(latest) && <CollegeNote />}
 
       {latest && (
         <a className="featured" href={href(latest)}>
@@ -135,6 +155,7 @@ export function BlogIndex({ posts }: { posts: Post[] }) {
 
       {[...years].map(([year, list]) => (
         <section className="year" key={year}>
+          {year === firstCollegeYear && !fromCollege(latest!) && <CollegeNote />}
           <h2>{year}</h2>
           <ul>
             {list.map((post) => (
@@ -169,6 +190,7 @@ export function PostPage({ post, newer, older }: PostPageProps) {
           <h1>{post.title}</h1>
           {post.summary && <p className="dek">{post.summary}</p>}
         </header>
+        {fromCollege(post) && <CollegeNote post={post} />}
         {post.image && (
           <figure className="cover">
             <img src={post.image} alt={post.imageAlt ?? ""} />

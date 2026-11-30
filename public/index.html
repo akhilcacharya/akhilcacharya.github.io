@@ -83,9 +83,9 @@
     }
 
     .links {
-      margin-top: 1.6rem;
+      margin-top: 1.1rem; /* the links' bigger tap padding makes up the difference */
       display: flex;
-      gap: 1.5rem;
+      gap: 0.5rem;
       justify-content: center;
       opacity: 0;
       transform: translateY(10px);
@@ -101,7 +101,7 @@
       letter-spacing: 0.06em;
       text-transform: lowercase;
       transition: color 0.3s ease, text-shadow 0.3s ease;
-      padding: 0.5rem 0.25rem;
+      padding: 0.8rem 0.75rem; /* a tap area at least 44px tall, without changing the look */
       -webkit-tap-highlight-color: transparent;
     }
 
@@ -163,6 +163,7 @@
     }
 
     .caption a {
+      position: relative;
       pointer-events: auto; /* the words can't be clicked, but the links can */
       color: inherit;
       text-decoration: none;
@@ -176,6 +177,13 @@
       font-size: 0.85em;
       color: #777;
       transition: color 0.3s ease;
+    }
+
+    /* An invisible margin around each link so it's easy to tap. */
+    .caption a::before {
+      content: "";
+      position: absolute;
+      inset: -0.65rem -0.5rem;
     }
 
     .caption a:hover { color: #e8e8e8; border-color: #777; }

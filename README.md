@@ -1,0 +1,35 @@
+# akhilcacharya.com
+
+A landing page plus a blog. Posts are Markdown files in `posts/`. A Bun script turns them into
+plain HTML at build time, and GitHub Actions deploys the result on every push to `master`.
+
+## Write a post
+
+Add `posts/my-post.md`. The file name becomes the URL: `/blog/my-post/`.
+
+```markdown
+---
+title: My post
+date: 2026-11-30
+summary: One line shown under the title on the blog page. Optional.
+draft: true # optional; drafts show in the preview but never go live
+---
+
+Write here. Code blocks with a language (```go) get coloured at build time.
+Put images in public/img/ and link them as /img/name.png.
+```
+
+## Preview
+
+```sh
+bun install
+bun run dev     # http://localhost:3000, rebuilds when you save; shows drafts
+bun run build   # writes the live site to dist/
+```
+
+## Layout
+
+- `posts/` — the Markdown posts
+- `public/` — copied as-is: the landing page, images, CNAME
+- `src/build.tsx` — the build; `src/pages.tsx` — the React page templates
+- `src/blog.css` — blog styles

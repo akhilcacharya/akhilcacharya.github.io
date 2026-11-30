@@ -1,9 +1,7 @@
 ---
-published: true
-layout: post
 title: Saying goodbye with Jupyter
-date: 2016-09-18T18:33:53.000Z
-categories: projects
+date: 2016-09-18
+summary: A look back at a year of battery data from Amphours.
 ---
 
 # (Aka, an Amphours postmortem)

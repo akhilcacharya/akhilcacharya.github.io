@@ -1,0 +1,195 @@
+:root {
+  color-scheme: dark;
+  --bg: #0a0a0a;
+  --text: #d6d6d6;
+  --bright: #fff;
+  --muted: #7a7a7a;
+  --line: #222;
+  --panel: #141414;
+  --link: #a5b4fc;
+  --mono: "Space Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --sans: "Inter", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 17px;
+  line-height: 1.7;
+}
+
+.wrap {
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 0 1rem 5rem;
+}
+
+a { color: var(--link); text-underline-offset: 0.2em; }
+a:hover { color: var(--bright); }
+
+/* Top bar */
+
+.top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  padding: 2rem 0 3.5rem;
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  letter-spacing: 0.06em;
+  text-transform: lowercase;
+}
+.top a { color: var(--muted); text-decoration: none; transition: color 0.2s; }
+.top a:hover { color: var(--bright); }
+.top nav { display: flex; gap: 1.25rem; }
+
+/* Headings */
+
+h1, h2, h3, h4 {
+  font-family: var(--mono);
+  font-weight: 700;
+  color: var(--bright);
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.page-title, .post-head h1 {
+  font-size: clamp(1.8rem, 6vw, 2.5rem);
+  letter-spacing: -0.02em;
+  margin: 0 0 0.5rem;
+}
+
+time, .muted { color: var(--muted); }
+time { font-family: var(--mono); font-size: 0.8rem; }
+
+.draft {
+  margin-left: 0.6rem;
+  padding: 0.1rem 0.45rem;
+  border: 1px solid #a16207;
+  border-radius: 3px;
+  color: #fbbf24;
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  vertical-align: middle;
+}
+
+/* Post list */
+
+.post-list { list-style: none; margin: 2.5rem 0 0; padding: 0; }
+.post-list li {
+  display: grid;
+  grid-template-columns: 7.5rem 1fr;
+  gap: 0 1.5rem;
+  padding: 1.1rem 0;
+  border-top: 1px solid var(--line);
+}
+.post-list time { padding-top: 0.2rem; }
+.post-list a { color: var(--bright); text-decoration: none; font-weight: 600; }
+.post-list a:hover { color: var(--link); }
+.post-list p { margin: 0.25rem 0 0; color: var(--muted); font-size: 0.95rem; }
+
+@media (max-width: 560px) {
+  .post-list li { grid-template-columns: 1fr; }
+}
+
+/* A single post */
+
+.post-head { margin-bottom: 2.5rem; }
+
+.post-body h1 { font-size: 1.6rem; margin: 3rem 0 1rem; }
+.post-body h2 { font-size: 1.35rem; margin: 2.75rem 0 1rem; }
+.post-body h3 { font-size: 1.1rem; margin: 2.25rem 0 0.75rem; }
+.post-body h4 { font-size: 1rem; margin: 2rem 0 0.5rem; }
+.post-body > :first-child { margin-top: 0; }
+
+.post-body p, .post-body ul, .post-body ol { margin: 0 0 1.25rem; }
+.post-body li + li { margin-top: 0.3rem; }
+.post-body strong { color: var(--bright); }
+
+.post-body blockquote {
+  margin: 1.5rem 0;
+  padding: 0.25rem 0 0.25rem 1.25rem;
+  border-left: 3px solid #6366f1;
+  color: #aaa;
+}
+
+.post-body hr { border: 0; border-top: 1px solid var(--line); margin: 3rem 0; }
+
+/* Plots often have see-through backgrounds and dark text, so back them with white. */
+.post-body img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 2rem auto;
+  border-radius: 4px;
+  background: #fff;
+}
+
+/* Code */
+
+.post-body code {
+  font-family: var(--mono);
+  font-size: 0.85em;
+}
+.post-body :not(pre) > code {
+  padding: 0.15em 0.35em;
+  border-radius: 3px;
+  background: var(--panel);
+  color: var(--bright);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone; /* keep padding when long code wraps */
+}
+.post-body pre {
+  margin: 1.5rem 0;
+  padding: 1rem 1.25rem;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background-color: var(--panel) !important; /* beats Shiki's inline colour */
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+.post-body pre code { font-size: inherit; }
+
+/* Tables (wide ones scroll sideways instead of stretching the page) */
+
+.post-body table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 1.5rem 0;
+  border: 0; /* Jupyter tables carry border="1"; the cells draw their own */
+  border-collapse: collapse;
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+.post-body th, .post-body td {
+  padding: 0.45rem 0.75rem;
+  border: 1px solid var(--line);
+  text-align: left;
+  white-space: nowrap;
+}
+.post-body th { color: var(--bright); font-weight: 600; }
+
+/* Footer */
+
+.post-foot {
+  margin-top: 4rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--line);
+  font-family: var(--mono);
+  font-size: 0.8rem;
+}
+.post-foot a { color: var(--muted); text-decoration: none; }
+.post-foot a:hover { color: var(--bright); }

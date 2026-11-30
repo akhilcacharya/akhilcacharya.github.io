@@ -1,8 +1,6 @@
 ---
-layout: post
-title:  "Welcome to my blog!"
-date:   2015-07-20 18:33:53
-categories: jekyll update
+title: "Welcome to my blog!"
+date: 2015-07-20
 ---
 
 # Hey, howdy, hello.

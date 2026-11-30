@@ -37,6 +37,17 @@ every page gets the script; leave it empty to turn it off. Local previews are ne
 To stop counting your own visits, open `akhilcacharya.com/#toggle-goatcounter` once in each
 browser you use.
 
+## Landing page proteins
+
+The landing page folds real proteins from the [Protein Data Bank](https://www.rcsb.org):
+FOXP2 holding DNA, calmodulin, green fluorescent protein, myoglobin and ubiquitin. Tapping
+(or clicking) unfolds one and folds the next; tilting a phone turns it. Colours show what
+each part of the chain is made of, oily parts fold in first, helices and sheets are drawn
+thicker, and loops wobble as much as the experiment measured.
+
+The page reads `public/proteins.json`, which `bun run proteins` builds from the list at the
+top of `src/proteins.ts`. Run it after changing that list and commit the result.
+
 ## Layout
 
 - `posts/` — the Markdown posts

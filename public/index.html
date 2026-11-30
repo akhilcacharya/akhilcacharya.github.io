@@ -27,7 +27,7 @@
       color: #e8e8e8;
       overflow: hidden;
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-      touch-action: manipulation; /* quick taps reshape instead of zooming */
+      touch-action: manipulation; /* quick taps fold a protein instead of zooming */
       -webkit-tap-highlight-color: transparent;
       -webkit-user-select: none;
       user-select: none;
@@ -82,7 +82,8 @@
     }
 
     .links a {
-      color: #555;
+      color: #666;
+      text-shadow: 0 0 6px #0a0a0a, 0 0 14px #0a0a0a; /* stays readable over the protein */
       text-decoration: none;
       font-family: 'Space Mono', monospace;
       font-size: 0.8rem;
@@ -107,27 +108,79 @@
       align-self: center;
     }
 
-    .hint {
+    /* Which protein is showing, a colour key, and a hint. */
+    .caption {
       position: fixed;
       left: 0;
       right: 0;
-      bottom: max(1.75rem, env(safe-area-inset-bottom));
+      bottom: 0;
       z-index: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.6rem;
+      padding: 4rem 1rem max(1.5rem, env(safe-area-inset-bottom));
+      /* a soft fade so DNA or a protein passing behind doesn't hide the words */
+      background: linear-gradient(to top, #0a0a0a 45%, rgb(10 10 10 / 0));
       text-align: center;
-      font-family: 'Space Mono', monospace;
-      font-size: 0.7rem;
-      letter-spacing: 0.08em;
-      color: #3d3d3d;
       pointer-events: none;
       opacity: 0;
-      animation: fadeIn 1.2s ease 2.5s forwards;
+      animation: fadeIn 1.2s ease 1.2s forwards;
+    }
+
+    .caption .text {
+      display: flex;
+      flex-direction: column;
+      gap: 0.2rem;
+      max-width: 25rem;
+      transition: opacity 0.35s ease;
+    }
+
+    .caption.swap .text { opacity: 0; }
+
+    .caption .name {
+      font-family: 'Space Mono', monospace;
+      font-size: 0.72rem;
+      letter-spacing: 0.08em;
+      color: #8a8a8a;
+    }
+
+    .caption .about {
+      font-size: 0.78rem;
+      line-height: 1.5;
+      color: #5c5c5c;
+    }
+
+    .caption .key {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 0.3rem 0.9rem;
+      font-family: 'Space Mono', monospace;
+      font-size: 0.62rem;
+      letter-spacing: 0.05em;
+      color: #4a4a4a;
+    }
+
+    .caption .key i {
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      margin-right: 0.35rem;
+      border-radius: 50%;
+      vertical-align: 1px;
+      opacity: 0.85;
+    }
+
+    .caption .hint {
+      font-family: 'Space Mono', monospace;
+      font-size: 0.65rem;
+      letter-spacing: 0.08em;
+      color: #3d3d3d;
       transition: opacity 0.6s ease;
     }
 
-    .hint.used {
-      animation: none;
-      opacity: 0;
-    }
+    .caption .hint.used { opacity: 0; }
 
     @keyframes fadeIn {
       to { opacity: 1; }
@@ -155,7 +208,16 @@
       </div>
     </div>
   </div>
-  <p class="hint" id="hint">click to reshape</p>
+  <div class="caption" id="caption">
+    <p class="text"><span class="name"></span><span class="about"></span></p>
+    <p class="key">
+      <span><i style="background:#fbbf24"></i>oily</span>
+      <span><i style="background:#818cf8"></i>+ charge</span>
+      <span><i style="background:#f472b6"></i>− charge</span>
+      <span><i style="background:#5eead4"></i>water-loving</span>
+    </p>
+    <p class="hint" id="hint">click for the next protein</p>
+  </div>
 
   <script type="importmap">
   {
@@ -181,29 +243,273 @@
     const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 1, 2000);
     camera.position.set(0, 0, 500);
 
-    // --- The main wireframe shape (lower detail on mobile). Each tap swaps in the next one. ---
-    const seg = isMobile ? 100 : 200;
-    const ring = isMobile ? 16 : 32;
-    const shapes = [
-      () => new THREE.TorusKnotGeometry(120, 36, seg, ring, 2, 3),
-      () => new THREE.TorusKnotGeometry(105, 26, seg, ring, 3, 5),
-      () => new THREE.IcosahedronGeometry(165, isMobile ? 3 : 4),
-      () => new THREE.TorusKnotGeometry(115, 30, seg, ring, 2, 5),
-      () => new THREE.TorusGeometry(135, 55, ring, seg / 2),
-      () => new THREE.TorusKnotGeometry(100, 24, seg, ring, 3, 7),
-    ];
-    const made = [];
-    const shapeAt = (i) => (made[i] ??= shapes[i]());
-    let shapeIndex = 0;
-    const torusGeo = shapeAt(0);
-    const torusMat = new THREE.MeshBasicMaterial({
-      color: 0x6366f1,
+    const clamp01 = (v) => Math.max(0, Math.min(1, v));
+    const smooth = (v) => v * v * (3 - 2 * v); // eases in and out
+
+    // ===== The protein =====
+    // Real structures from the Protein Data Bank, turned into proteins.json by
+    // src/proteins.ts. The chain is drawn as a wireframe tube. What it is made of sets
+    // its colours and the order it folds in; how it is folded sets how thick each
+    // stretch is and how much it wobbles.
+
+    // Amino acids by what they're like: oily, + charge, − charge, water-loving.
+    const kindOf = (aa) => ('AVLIMFWCP'.includes(aa) ? 0 : 'KRH'.includes(aa) ? 1 : 'DE'.includes(aa) ? 2 : 3);
+    const KIND_COLORS = ['#fbbf24', '#818cf8', '#f472b6', '#5eead4'].map((c) => new THREE.Color(c));
+
+    const K = 200;                         // points along the chain that move
+    const SAMPLES = isMobile ? 420 : 680;  // points along the drawn tube
+    const SIDES = isMobile ? 6 : 8;        // corners around the tube
+    const THICK = { H: 0.06, E: 0.05, C: 0.022 }; // tube radius for helix, sheet, loop
+    const FOLD_TIME = 3.4;                 // seconds
+    const UNFOLD_TIME = 1.2;
+
+    // The tube: rings of SIDES points along the chain, joined into a wireframe.
+    const tubePos = new Float32Array(SAMPLES * SIDES * 3);
+    const tubeCol = new Float32Array(SAMPLES * SIDES * 3);
+    const tubeIndex = [];
+    for (let i = 0; i < SAMPLES - 1; i++) {
+      for (let j = 0; j < SIDES; j++) {
+        const a = i * SIDES + j;
+        const b = i * SIDES + ((j + 1) % SIDES);
+        tubeIndex.push(a, a + SIDES, b, b, a + SIDES, b + SIDES);
+      }
+    }
+    const tubeGeo = new THREE.BufferGeometry();
+    const posAttr = new THREE.BufferAttribute(tubePos, 3).setUsage(THREE.DynamicDrawUsage);
+    const colAttr = new THREE.BufferAttribute(tubeCol, 3).setUsage(THREE.DynamicDrawUsage);
+    tubeGeo.setAttribute('position', posAttr);
+    tubeGeo.setAttribute('color', colAttr);
+    tubeGeo.setIndex(tubeIndex);
+    const tube = new THREE.Mesh(tubeGeo, new THREE.MeshBasicMaterial({
+      vertexColors: true,
       wireframe: true,
       transparent: true,
-      opacity: 0.09
+      opacity: 0.15,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }));
+    tube.frustumCulled = false; // its points move every frame
+    tube.visible = false;       // until the proteins load
+    const molecule = new THREE.Group();
+    molecule.add(tube);
+    scene.add(molecule);
+
+    // DNA, for proteins caught holding it: two backbones and the base-pair rungs.
+    const dnaMat = new THREE.MeshBasicMaterial({
+      color: 0xc4b5fd, wireframe: true, transparent: true, opacity: 0,
+      blending: THREE.AdditiveBlending, depthWrite: false,
     });
-    const torus = new THREE.Mesh(torusGeo, torusMat);
-    scene.add(torus);
+    const rungMat = new THREE.LineBasicMaterial({
+      color: 0xc4b5fd, transparent: true, opacity: 0,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+    function makeDna(dna) {
+      const group = new THREE.Group();
+      for (const strand of dna.strands) {
+        const points = [];
+        for (let i = 0; i < strand.length; i += 3) {
+          points.push(new THREE.Vector3(strand[i], strand[i + 1], strand[i + 2]));
+        }
+        const path = new THREE.CatmullRomCurve3(points);
+        group.add(new THREE.Mesh(new THREE.TubeGeometry(path, points.length * 6, 0.012, 4, false), dnaMat));
+      }
+      const rungs = new THREE.BufferGeometry();
+      rungs.setAttribute('position', new THREE.Float32BufferAttribute(dna.rungs, 3));
+      group.add(new THREE.LineSegments(rungs, rungMat));
+      group.visible = false;
+      molecule.add(group);
+      return group;
+    }
+
+    // Turn one protein's data into K evenly spaced points with a colour, thickness,
+    // wobble and fold order each.
+    function prepare(p) {
+      const n = p.seq.length;
+      const native = new Float32Array(K * 3);
+      const color = new Float32Array(K * 3);
+      const thick = new Float32Array(K);
+      const flex = new Float32Array(K);
+      const lag = new Float32Array(K);
+      for (let k = 0; k < K; k++) {
+        const f = (k * (n - 1)) / (K - 1);
+        const i = Math.min(Math.floor(f), n - 2);
+        const u = f - i;
+        for (let c = 0; c < 3; c++) native[k * 3 + c] = p.ca[i * 3 + c] * (1 - u) + p.ca[(i + 1) * 3 + c] * u;
+        const r = Math.round(f);
+        const kind = kindOf(p.seq[r]);
+        KIND_COLORS[kind].toArray(color, k * 3);
+        thick[k] = THICK[p.ss[r]] ?? THICK.C;
+        flex[k] = p.b[r];
+        // Oily parts fold first: they flee water and bury themselves in the middle.
+        // Helices snap together early too.
+        lag[k] = (kind === 0 ? 0 : 1) - (p.ss[r] === 'H' ? 0.35 : 0);
+      }
+      // Smooth along the chain so neighbours move together.
+      const soften = (values, reach) => {
+        const copy = values.slice();
+        for (let k = 0; k < K; k++) {
+          let sum = 0;
+          let count = 0;
+          for (let j = Math.max(0, k - reach); j <= Math.min(K - 1, k + reach); j++) {
+            sum += copy[j];
+            count++;
+          }
+          values[k] = sum / count;
+        }
+      };
+      soften(lag, 6);
+      soften(thick, 3);
+      soften(flex, 3);
+      const lo = Math.min(...lag);
+      const hi = Math.max(...lag);
+      for (let k = 0; k < K; k++) lag[k] = hi > lo ? (lag[k] - lo) / (hi - lo) : 0;
+      return { ...p, native, color, thick, flex, lag, dna: p.dna && makeDna(p.dna) };
+    }
+
+    // The unfolded chain: a loose string across the screen, gently swaying.
+    let portrait = window.innerHeight > window.innerWidth;
+    const loose = new THREE.Vector3();
+    function stringPoint(k, t) {
+      const s = k / (K - 1) - 0.5;
+      const along = s * 3;
+      const sway = Math.sin(s * 9 + t * 0.8) * 0.16 + Math.sin(s * 25 - t * 1.4) * 0.05;
+      const depth = Math.cos(s * 7 - t * 0.6) * 0.18;
+      return portrait ? loose.set(sway, along, depth) : loose.set(along, sway, depth);
+    }
+
+    let proteins = [];
+    let current = 0;
+    let phase = 'fold';  // 'fold': string → protein; 'unfold': protein → string
+    let phaseAt = Infinity;
+    const folded = new Float32Array(K); // per point: 0 = loose string, 1 = folded
+    const from = new Float32Array(K);   // how folded each point was when unfolding began
+    const ctrl = new Float32Array(K * 3);
+    const shown = new Float32Array(K * 3); // colours on screen, gliding to the next protein's
+    const turnBack = new THREE.Quaternion();
+    let dnaShow = 0;
+
+    function updateProtein(t) {
+      if (phase === 'unfold' && t - phaseAt >= UNFOLD_TIME) {
+        current = (current + 1) % proteins.length;
+        showCaption(proteins[current]);
+        phase = 'fold';
+        phaseAt = t;
+      }
+      const p = proteins[current];
+      const since = t - phaseAt;
+      // Keep the loose string flat to the screen while the folded protein turns.
+      turnBack.copy(molecule.quaternion).invert();
+      let total = 0;
+      for (let k = 0; k < K; k++) {
+        let f;
+        if (phase === 'fold') {
+          f = smooth(clamp01((since / FOLD_TIME - p.lag[k] * 0.45) / 0.55));
+        } else {
+          // Water-loving parts let go first; the oily core holds on longest.
+          f = from[k] * (1 - smooth(clamp01((since / UNFOLD_TIME - (1 - p.lag[k]) * 0.3) / 0.7)));
+        }
+        folded[k] = f;
+        total += f;
+        const s = stringPoint(k, t).applyQuaternion(turnBack);
+        const o = k * 3;
+        // A loose string sways a lot; folded parts as much as they were measured to wobble.
+        const wobble = 0.035 * (1 - f) + (0.006 + 0.03 * p.flex[k]) * f;
+        ctrl[o] = s.x * (1 - f) + p.native[o] * f + wobble * Math.sin(t * 1.9 + k * 0.37);
+        ctrl[o + 1] = s.y * (1 - f) + p.native[o + 1] * f + wobble * Math.sin(t * 1.5 + k * 0.53 + 1.7);
+        ctrl[o + 2] = s.z * (1 - f) + p.native[o + 2] * f + wobble * Math.sin(t * 1.2 + k * 0.29 + 3.1);
+        for (let c = 0; c < 3; c++) shown[o + c] += (p.color[o + c] - shown[o + c]) * 0.08;
+      }
+
+      // DNA appears as its protein closes around it, and fades as it lets go.
+      for (const q of proteins) if (q.dna) q.dna.visible = q === p;
+      const dnaGoal = p.dna && phase === 'fold' ? clamp01((since - FOLD_TIME * 0.45) / 1.2) : 0;
+      dnaShow += (dnaGoal - dnaShow) * 0.1;
+      dnaMat.opacity = 0.2 * dnaShow;
+      rungMat.opacity = 0.35 * dnaShow;
+
+      drawTube(p, total / K);
+    }
+
+    // Smooth curve through the moving points, then a ring of corners around each sample.
+    const curve = new Float32Array(SAMPLES * 3);
+    const radius = new Float32Array(SAMPLES);
+    const shade = new Float32Array(SAMPLES * 3);
+    const T = new THREE.Vector3();
+    const N = new THREE.Vector3();
+    const B = new THREE.Vector3();
+    const ringCos = Array.from({ length: SIDES }, (_, j) => Math.cos((j / SIDES) * Math.PI * 2));
+    const ringSin = Array.from({ length: SIDES }, (_, j) => Math.sin((j / SIDES) * Math.PI * 2));
+
+    function drawTube(p, amount) {
+      const thin = 0.5 + 0.5 * amount; // a loose string is thinner than a folded chain
+      for (let s = 0; s < SAMPLES; s++) {
+        const f = (s * (K - 1)) / (SAMPLES - 1);
+        const i = Math.min(Math.floor(f), K - 2);
+        const u = f - i;
+        const a = Math.max(i - 1, 0);
+        const d = Math.min(i + 2, K - 1);
+        const u2 = u * u;
+        const u3 = u2 * u;
+        const wa = -0.5 * u3 + u2 - 0.5 * u; // Catmull-Rom weights
+        const wb = 1.5 * u3 - 2.5 * u2 + 1;
+        const wc = -1.5 * u3 + 2 * u2 + 0.5 * u;
+        const wd = 0.5 * u3 - 0.5 * u2;
+        for (let c = 0; c < 3; c++) {
+          curve[s * 3 + c] = wa * ctrl[a * 3 + c] + wb * ctrl[i * 3 + c] + wc * ctrl[(i + 1) * 3 + c] + wd * ctrl[d * 3 + c];
+          shade[s * 3 + c] = shown[i * 3 + c] * (1 - u) + shown[(i + 1) * 3 + c] * u;
+        }
+        radius[s] = (p.thick[i] * (1 - u) + p.thick[i + 1] * u) * thin;
+      }
+      for (let s = 0; s < SAMPLES; s++) {
+        const a = Math.max(s - 1, 0) * 3;
+        const b = Math.min(s + 1, SAMPLES - 1) * 3;
+        T.set(curve[b] - curve[a], curve[b + 1] - curve[a + 1], curve[b + 2] - curve[a + 2]).normalize();
+        // Carry the ring's orientation along the curve so it doesn't twist.
+        if (s > 0) N.addScaledVector(T, -T.dot(N));
+        if (s === 0 || N.lengthSq() < 1e-8) {
+          N.set(Math.abs(T.x) < 0.9 ? 1 : 0, Math.abs(T.x) < 0.9 ? 0 : 1, 0);
+          N.addScaledVector(T, -T.dot(N));
+        }
+        N.normalize();
+        B.crossVectors(T, N);
+        for (let j = 0; j < SIDES; j++) {
+          const v = (s * SIDES + j) * 3;
+          const r = radius[s];
+          for (let c = 0; c < 3; c++) {
+            const n = c === 0 ? N.x : c === 1 ? N.y : N.z;
+            const bn = c === 0 ? B.x : c === 1 ? B.y : B.z;
+            tubePos[v + c] = curve[s * 3 + c] + r * (ringCos[j] * n + ringSin[j] * bn);
+            tubeCol[v + c] = shade[s * 3 + c];
+          }
+        }
+      }
+      posAttr.needsUpdate = true;
+      colAttr.needsUpdate = true;
+    }
+
+    // --- Caption: name and a line about the protein on screen ---
+    const caption = document.getElementById('caption');
+    const captionName = caption.querySelector('.name');
+    const captionAbout = caption.querySelector('.about');
+    let captionNext = null;
+    let captionAt = 0;
+    function showCaption(p) {
+      caption.classList.add('swap');
+      captionNext = p;
+      captionAt = performance.now() + 350; // swap the words once they've faded out
+    }
+
+    fetch('/proteins.json')
+      .then((res) => res.json())
+      .then((data) => {
+        proteins = data.proteins.map(prepare);
+        shown.set(proteins[0].color);
+        captionName.textContent = proteins[0].name;
+        captionAbout.textContent = proteins[0].about;
+        phaseAt = performance.now() / 1000 + 0.8; // a beat as a loose string, then fold
+        tube.visible = true;
+      })
+      .catch(() => {});
 
     // --- Particle field (fewer on mobile) ---
     const particleCount = isMobile ? 500 : 1200;
@@ -304,21 +610,23 @@
         .catch(() => {});
     }
 
-    // --- Taps: the next shape, new colours, a spin and a pop ---
+    // --- Taps: unfold this protein and fold the next one ---
     const hint = document.getElementById('hint');
-    if (matchMedia('(pointer: coarse)').matches) hint.textContent = 'tap to reshape · tilt your phone';
+    if (matchMedia('(pointer: coarse)').matches) hint.textContent = 'tap for the next protein · tilt your phone';
     let hueShift = 0;
     let hueGoal = 0;
     let spin = 0;
     let spinSpeed = 0;
     let popAt = -Infinity; // seconds
 
-    function reshape() {
-      shapeIndex = (shapeIndex + 1) % shapes.length;
-      torus.geometry = shapeAt(shapeIndex);
-      hueGoal += 0.618034; // the golden ratio keeps each new colour far from the last
-      spinSpeed = 0.12;
-      popAt = performance.now() / 1000;
+    function nextProtein() {
+      if (!proteins.length || phase === 'unfold') return;
+      from.set(folded);
+      phase = 'unfold';
+      phaseAt = performance.now() / 1000;
+      hueGoal += 0.618034; // shift the background's colours too
+      spinSpeed = 0.06;
+      popAt = phaseAt;
       hint.classList.add('used');
     }
 
@@ -333,20 +641,22 @@
       askForTilt(); // iOS only shows its motion prompt in answer to a tap
       const moved = Math.hypot(e.clientX - p.x, e.clientY - p.y);
       const held = performance.now() - p.at;
-      if (moved < 12 && held < 500) reshape(); // drags and long presses aren't taps
+      if (moved < 12 && held < 500) nextProtein(); // drags and long presses aren't taps
     });
 
-    // --- Resize ---
+    // --- Resize: keep the protein a size that fits the screen ---
     function onResize() {
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.updateProjectionMatrix();
       renderer.setSize(window.innerWidth, window.innerHeight);
+      portrait = window.innerHeight > window.innerWidth;
+      molecule.scale.setScalar(175 * Math.min(1, Math.max(0.62, camera.aspect * 1.5)));
     }
+    onResize();
     window.addEventListener('resize', onResize);
     screen.orientation?.addEventListener('change', onResize);
 
-    // --- Color palette for slow cycling ---
-    const torusHues = [0.65, 0.55, 0.75, 0.85];   // indigo → teal → violet → blue
+    // --- Color palette for the background's slow cycling ---
     const particleHues = [0.12, 0.08, 0.16, 0.05]; // amber → coral → gold → warm white
     const icoHues = [0.74, 0.82, 0.66, 0.90];      // violet → magenta → blue → pink
 
@@ -364,27 +674,15 @@
 
     const colorTemp = new THREE.Color();
 
-    // 0 → 1 with a bounce past 1 that settles, like a spring.
-    function springOut(x) {
-      if (x <= 0) return 0;
-      if (x >= 1) return 1;
-      return Math.pow(2, -10 * x) * Math.sin((x * 10 - 0.75) * (2 * Math.PI / 3)) + 1;
-    }
-
     // --- Animate ---
     function animate(time) {
       requestAnimationFrame(animate);
       const t = time * 0.001;
 
-      // Slow color cycling — full loop every ~80 seconds
+      // Slow color cycling — full loop every ~80 seconds; a tap jumps it round the wheel.
       const colorT = t * 0.05;
-
-      // A tap moves every colour round the colour wheel; glide to it.
       hueShift += (hueGoal - hueShift) * 0.05;
       const shifted = (h) => (h + hueShift) % 1;
-
-      colorTemp.setHSL(shifted(lerpHue(torusHues, colorT)), 0.6, 0.55);
-      torusMat.color.copy(colorTemp);
 
       colorTemp.setHSL(shifted(lerpHue(particleHues, colorT * 0.7)), 0.5, 0.7);
       particleMat.color.copy(colorTemp);
@@ -397,16 +695,25 @@
       target.x += (input.x - target.x) * 0.02;
       target.y += (input.y - target.y) * 0.02;
 
-      // After a tap: a spin that slows down, and a springy grow back to full size.
+      // After a tap: a spin that slows down, and a ripple through the particles.
       spin += spinSpeed;
-      spinSpeed *= 0.94;
-      const since = t - popAt;
-      torus.scale.setScalar(0.55 + 0.45 * springOut(Math.min(since / 0.9, 1)));
-      const wave = Math.min(since / 1.2, 1);
+      spinSpeed *= 0.95;
+      const wave = Math.min((t - popAt) / 1.2, 1);
       particles.scale.setScalar(1 + 0.1 * Math.sin(Math.PI * wave) * (1 - wave));
 
-      torus.rotation.x = t * 0.08 + target.y * 0.3;
-      torus.rotation.y = t * 0.12 + spin + target.x * 0.3;
+      // Turn like a turntable around the long axis, rocking gently, so long shapes
+      // (and FOXP2's DNA) always show their length.
+      molecule.rotation.x = Math.sin(t * 0.21) * 0.3 + target.y * 0.45;
+      molecule.rotation.y = t * 0.15 + spin + target.x * 0.6;
+      molecule.updateMatrixWorld();
+      if (proteins.length) updateProtein(t);
+
+      if (captionNext && time >= captionAt) {
+        captionName.textContent = captionNext.name;
+        captionAbout.textContent = captionNext.about;
+        caption.classList.remove('swap');
+        captionNext = null;
+      }
 
       particles.rotation.y = t * 0.015;
       particles.rotation.x = t * 0.008;

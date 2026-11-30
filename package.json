@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "build": "bun src/build.tsx",
-    "dev": "bun src/dev.ts"
+    "dev": "bun src/dev.ts",
+    "proteins": "bun src/proteins.ts"
   },
   "dependencies": {
     "react": "^19.3.1",

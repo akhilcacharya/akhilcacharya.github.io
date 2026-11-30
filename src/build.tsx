@@ -23,7 +23,16 @@ await checkImages(posts);
 await rm(out, { recursive: true, force: true });
 await cp(join(root, "public"), out, { recursive: true });
 
-const html = (page: ReactElement) => "<!doctype html>\n" + renderToStaticMarkup(page);
+// Every page, the copied landing page included, gets the analytics script.
+const analytics = analyticsTag(site.goatcounter);
+const withAnalytics = (page: string) => page.replace("</head>", analytics + "</head>");
+for await (const file of new Bun.Glob("**/*.html").scan(join(root, "public"))) {
+  const path = join(out, file);
+  await Bun.write(path, withAnalytics(await Bun.file(path).text()));
+}
+
+const html = (page: ReactElement) =>
+  withAnalytics("<!doctype html>\n" + renderToStaticMarkup(page));
 
 await Promise.all([
   Bun.write(join(out, "blog/index.html"), html(<BlogIndex posts={posts} />)),
@@ -39,6 +48,16 @@ await Promise.all([
 ]);
 
 console.log(`Built ${posts.length} post${posts.length === 1 ? "" : "s"} into dist/`);
+
+// GoatCounter's script counts page views without cookies. It ignores visits from
+// localhost, so `bun run dev` previews don't count.
+function analyticsTag(name: string): string {
+  if (!name) return "";
+  if (!/^[a-z0-9-]+$/.test(name)) {
+    throw new Error(`site.goatcounter should be just the name, like "akhil", not "${name}"`);
+  }
+  return `<script data-goatcounter="https://${name}.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>`;
+}
 
 // Catch a mistyped image path now rather than as a broken image on the live site.
 async function checkImages(posts: Post[]) {

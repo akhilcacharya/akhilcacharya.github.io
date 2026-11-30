@@ -29,6 +29,14 @@ bun run dev     # http://localhost:3000, rebuilds when you save; shows drafts
 bun run build   # writes the live site to dist/
 ```
 
+## Analytics
+
+Page views go to [GoatCounter](https://www.goatcounter.com). It sets no cookies, so the site
+needs no cookie banner. Set your GoatCounter name in `src/site.ts` (`goatcounter: "name"`) and
+every page gets the script; leave it empty to turn it off. Local previews are never counted.
+To stop counting your own visits, open `akhilcacharya.com/#toggle-goatcounter` once in each
+browser you use.
+
 ## Layout
 
 - `posts/` — the Markdown posts
